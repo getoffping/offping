@@ -79,8 +79,27 @@
         <figure class="phone" aria-labelledby="demo-caption">
           <div class="phone-screen">
             <div class="phone-status">
-              <span>SMS only</span>
-              <span class="no-data">Data off</span>
+              <span class="phone-time" aria-hidden="true">10:30</span>
+              <span class="phone-notch" aria-hidden="true"></span>
+              <ul class="phone-icons" aria-label="Phone status">
+                <li class="on">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M3 18h3v3H3zM8 14h3v7H8zM13 10h3v11h-3zM18 6h3v15h-3z"/></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 4h16a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 17h-9l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 4z"/><path class="fill" d="M7 9.5h2.4v2.4H7zM10.8 9.5h2.4v2.4h-2.4zM14.6 9.5H17v2.4h-2.4z"/></svg>
+                  <span class="visually-hidden">Mobile signal on, SMS works</span>
+                </li>
+                <li class="off">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M8 20V5M4.5 8.5 8 5l3.5 3.5M16 4v15M12.5 15.5 16 19l3.5-3.5"/><path class="gap" d="M3.5 3.5l17 17"/><path class="line" d="M3.5 3.5l17 17"/></svg>
+                  <span class="visually-hidden">Mobile data off</span>
+                </li>
+                <li class="off">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M2.5 9a14 14 0 0 1 19 0M5.8 12.4a9.5 9.5 0 0 1 12.4 0M9.1 15.8a4.8 4.8 0 0 1 5.8 0"/><circle class="fill" cx="12" cy="19.4" r="1.5"/><path class="gap" d="M3.5 3.5l17 17"/><path class="line" d="M3.5 3.5l17 17"/></svg>
+                  <span class="visually-hidden">Wi-Fi off</span>
+                </li>
+              </ul>
+            </div>
+            <div class="phone-app" aria-hidden="true">
+              <span class="phone-avatar">O</span>
+              <span><strong>OffPing</strong><small>Text message · SMS</small></span>
             </div>
             <ol class="chat" id="chat">
               <li class="msg out"><span class="visually-hidden">You: </span>AI why is the sky blue?</li>
@@ -88,9 +107,10 @@
               <li class="msg out"><span class="visually-hidden">You: </span>AIPRO and why is it red at sunset?</li>
               <li class="msg in"><span class="visually-hidden">OffPing: </span>At sunset light crosses much more air. Most blue is scattered away before it reaches you, leaving reds and oranges.</li>
             </ol>
+            <span class="phone-home" aria-hidden="true"></span>
           </div>
           <figcaption id="demo-caption">
-            An example conversation: plain SMS, follow-ups remembered.
+            An example conversation over plain SMS, with mobile data and Wi&#8209;Fi off. Follow-ups are remembered.
             <button type="button" class="replay" hidden>Replay</button>
           </figcaption>
         </figure>

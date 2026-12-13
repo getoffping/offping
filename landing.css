@@ -11,16 +11,17 @@
   --on-accent-light: #ffffff; --on-accent-dark: #06281c;
   --line-light: #7b8580;      --line-dark: #66716b;     /* >= 3:1 against the background */
   --bubble-in-light: #e7ece9; --bubble-in-dark: #26302b;
+  --bezel-light: #1c2421;     --bezel-dark: #3b4641;    /* phone frame, also visible on the dark page */
 
   /* Fallback for browsers without light-dark() */
   --bg: var(--bg-light); --alt: var(--alt-light); --card: var(--card-light); --text: var(--text-light);
   --muted: var(--muted-light); --accent: var(--accent-light); --on-accent: var(--on-accent-light);
-  --line: var(--line-light); --bubble-in: var(--bubble-in-light);
+  --line: var(--line-light); --bubble-in: var(--bubble-in-light); --bezel: var(--bezel-light);
 
   @media (prefers-color-scheme: dark) {
     --bg: var(--bg-dark); --alt: var(--alt-dark); --card: var(--card-dark); --text: var(--text-dark);
     --muted: var(--muted-dark); --accent: var(--accent-dark); --on-accent: var(--on-accent-dark);
-    --line: var(--line-dark); --bubble-in: var(--bubble-in-dark);
+    --line: var(--line-dark); --bubble-in: var(--bubble-in-dark); --bezel: var(--bezel-dark);
   }
 
   @supports (color: light-dark(white, black)) {
@@ -33,6 +34,7 @@
     --on-accent: light-dark(var(--on-accent-light), var(--on-accent-dark));
     --line: light-dark(var(--line-light), var(--line-dark));
     --bubble-in: light-dark(var(--bubble-in-light), var(--bubble-in-dark));
+    --bezel: light-dark(var(--bezel-light), var(--bezel-dark));
   }
 
   color-scheme: light dark;
@@ -109,16 +111,49 @@ main:focus { outline: none; }
 /* ---------- Phone demo ---------- */
 .phone { margin: 0; justify-self: center; inline-size: min(100%, 22rem); }
 .phone-screen {
-  border: 10px solid #1c2421;
-  border-radius: 2.2rem;
+  position: relative;
+  border: 7px solid var(--bezel);
+  border-radius: 2.6rem;
   background: var(--card);
-  padding: 1rem 0.85rem 1.25rem;
-  min-block-size: 30rem;
+  padding: 0.7rem 0.85rem 1.9rem;
+  min-block-size: 31rem;
   box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in oklab, var(--text) 45%, transparent);
 }
-.phone-status { display: flex; justify-content: space-between; font-size: 0.78rem; font-weight: 650; color: var(--muted); padding-inline: 0.4rem; margin-block-end: 1rem; }
-.no-data { display: inline-flex; align-items: center; gap: 0.3rem; }
-.no-data::before { content: ""; inline-size: 0.55rem; block-size: 0.55rem; border-radius: 50%; border: 2px solid currentColor; }
+
+/* Status bar: time, camera notch, then SMS on / mobile data off / Wi-Fi off */
+.phone-status {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  padding-inline: 0.55rem; margin-block-end: 0.9rem;
+  font-size: 0.78rem; font-weight: 650; color: var(--text);
+}
+.phone-notch { inline-size: 4.2rem; block-size: 1.05rem; border-radius: 999px; background: var(--bezel); }
+.phone-icons { justify-self: end; display: flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
+.phone-icons li { display: flex; align-items: center; gap: 0.2rem; }
+.phone-icons svg { inline-size: 1.2rem; block-size: 1.2rem; display: block; overflow: visible; }
+.phone-icons .on { color: var(--accent); }
+.phone-icons .off { color: var(--muted); }
+.phone-icons .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.phone-icons .fill { fill: currentColor; }
+/* The strike-through is drawn over a screen-coloured gap so it reads as "off" at a glance */
+.phone-icons .gap { fill: none; stroke: var(--card); stroke-width: 5; stroke-linecap: round; }
+
+/* Messages app header (decorative; the chat already names each speaker for screen readers) */
+.phone-app {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0 0.4rem 0.75rem; margin-block-end: 0.9rem;
+  border-block-end: 1px solid color-mix(in oklab, var(--line) 40%, transparent);
+}
+.phone-app strong { display: block; font-size: 0.95rem; }
+.phone-app small { display: block; font-size: 0.75rem; color: var(--muted); }
+.phone-avatar {
+  display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font-weight: 750; font-size: 0.9rem;
+}
+.phone-home {
+  position: absolute; inset-inline: 0; inset-block-end: 0.6rem; margin-inline: auto;
+  inline-size: 6.5rem; block-size: 0.28rem; border-radius: 999px;
+  background: color-mix(in oklab, var(--text) 35%, transparent);
+}
 
 .chat { display: grid; gap: 0.65rem; }
 .msg {
