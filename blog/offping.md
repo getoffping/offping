@@ -172,7 +172,7 @@ are projects connecting Android SMS gateways to local Ollama models (see
 ## Try it
 
 The code, setup guide, security checklist and design decisions are on GitHub:
-**[OffPing on GitHub](https://github.com/vjkumar7797/offping)**.
+**[OffPing on GitHub](https://github.com/getoffping/offping)**.
 
 It's **free for non-commercial use** under the PolyForm Noncommercial License 1.0.0: use it, learn from it, adapt it
 for yourself, but not for commercial purposes.

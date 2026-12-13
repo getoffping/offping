@@ -2,7 +2,7 @@
 
 **AI by SMS. No internet needed on your phone.**
 
-🌐 **Website:** [vjkumar7797.github.io/offping](https://vjkumar7797.github.io/offping/) · 📖 **The build story:** [blog/offping.md](blog/offping.md)
+🌐 **Website:** [getoffping.github.io](https://getoffping.github.io/) · 📖 **The build story:** [blog/offping.md](blog/offping.md)
 
 Text an AI from any phone using plain SMS: no mobile data, no Wi-Fi, no app. OffPing is a free, self-hosted
 **SMS AI chatbot**: a spare Android phone acts as the SMS gateway, and your own computer answers with a local

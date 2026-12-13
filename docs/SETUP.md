@@ -26,7 +26,7 @@ curl -u sms:PASSWORD http://PHONE_IP:8080/health
 ## 2. Server: Omarchy / Arch Linux (current)
 
 ```bash
-git clone https://github.com/vjkumar7797/offping ~/offping && cd ~/offping
+git clone https://github.com/getoffping/offping ~/offping && cd ~/offping
 cp .env.example .env && chmod 600 .env   # fill it in
 bash setup_omarchy.sh
 ```
