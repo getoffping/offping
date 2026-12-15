@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-15)
 
 - **One Go program, no Python:** `offping` replaces `bridge.py`, `sleeper.py` and the setup scripts. Same settings
   names and byte-for-byte the same SMS replies (checked against answers recorded from 1.1.0).
