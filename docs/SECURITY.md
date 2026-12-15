@@ -23,7 +23,7 @@ Goal: only your phone gets answers, and nobody else can read, send or spend anyt
 
 ## Checklist
 
-1. Server: `bash ~/offping/harden_lenovo.sh`. It keeps sshd on its current port (or `SSH_PORT=...`) and allows that port from the LAN only.
+1. Server (Linux): `sudo ./offping harden`. It keeps sshd on its current port (or `--ssh-port`) and allows SSH, LocalSend and the app's port from your home network only (`--lan`, detected automatically).
 2. Gateway app → Settings → Local server: set a **long random password** (16+ characters), then put it in `GATEWAY_PASS` in `.env`.
 3. Gateway sending cap and log retention, through the gateway API:
    ```bash

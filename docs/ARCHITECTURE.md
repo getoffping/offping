@@ -1,5 +1,9 @@
 # Architecture
 
+> **Since 2.0** OffPing is one Go program (`offping`) plus the optional OffPing Gateway Android app; see
+> [Version 2](#version-2-one-go-program-and-an-android-app) below. The sections before it describe 1.x (Python) and
+> still explain the design: message flow, memory, sleep and the gateway API.
+
 ## Components
 
 | Piece | What it is | Runs on |
@@ -83,9 +87,9 @@ phone itself, so they never trigger the fallback. With both devices at home this
   model fails, the bridge replies with the closest earlier answer (Jaccard similarity of question words, at least 0.5),
   prefixed `(offline answer)`.
 
-## Version 0.5: one Go program and an Android app
+## Version 2: one Go program and an Android app
 
-Since 0.5 OffPing is one self-contained `offping` program (Go; no Python) plus an optional Android app,
+Since 2.0 OffPing is one self-contained `offping` program (Go; no Python) plus an optional Android app,
 **OffPing Gateway**, that replaces SMS Gateway for Android on the spare phone.
 
 ```text

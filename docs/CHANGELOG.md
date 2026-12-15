@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.5.0 (unreleased)
+## 2.0.0 (unreleased)
 
 - **One Go program, no Python:** `offping` replaces `bridge.py`, `sleeper.py` and the setup scripts. Same settings
-  names and byte-for-byte the same SMS replies (checked against answers recorded from 1.1).
+  names and byte-for-byte the same SMS replies (checked against answers recorded from 1.1.0).
 - **OffPing Gateway**, an Android app that replaces SMS Gateway for Android: no open port on the phone, texts pushed
   at once and queued until the computer has them, pinned HTTPS, `STATUS` / `FIX` answered by the phone itself, SMS
   alerts when the computer is unreachable and at low battery. No third-party libraries.
