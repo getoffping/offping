@@ -232,14 +232,19 @@ func Harden(h *Host, o HardenOptions) error {
 			[]string{"allow", "from", o.LAN, "to", "any", "port", "53317", "proto", "tcp"},
 			[]string{"allow", "from", o.LAN, "to", "any", "port", "53317", "proto", "udp"},
 			[]string{"allow", "from", o.LAN, "to", "any", "port", o.SSHPort, "proto", "tcp"})
-		if o.PhoneListen != "" {
-			if host, port, err := net.SplitHostPort(o.PhoneListen); err == nil {
-				ip := net.ParseIP(host)
-				_, lan, _ := net.ParseCIDR(o.LAN)
-				if ip != nil && lan.Contains(ip) {
-					steps = append(steps, []string{"allow", "from", o.LAN, "to", "any", "port", port, "proto", "tcp",
-						"comment", "OffPing companion app"})
-				}
+		_, lan, _ := net.ParseCIDR(o.LAN)
+		for _, address := range strings.Split(o.PhoneListen, ",") {
+			host, port, err := net.SplitHostPort(strings.TrimSpace(address))
+			if err != nil {
+				continue
+			}
+			switch ip := net.ParseIP(host); {
+			case ip != nil && lan.Contains(ip):
+				steps = append(steps, []string{"allow", "from", o.LAN, "to", "any", "port", port, "proto", "tcp",
+					"comment", "OffPing companion app"})
+			case tailnetIP(ip):
+				steps = append(steps, []string{"allow", "in", "on", "tailscale0", "to", "any", "port", port, "proto",
+					"tcp", "comment", "OffPing companion app over Tailscale"})
 			}
 		}
 		steps = append(steps, []string{"logging", "low"}, []string{"--force", "enable"})
@@ -252,8 +257,8 @@ func Harden(h *Host, o HardenOptions) error {
 
 	h.say("==> 3. Tailscale: accept no incoming tailnet connections")
 	phoneOnTailnet := false
-	if host, _, err := net.SplitHostPort(o.PhoneListen); err == nil {
-		if ip := net.ParseIP(host).To4(); ip != nil && ip[0] == 100 && ip[1]&0xc0 == 64 {
+	for _, address := range strings.Split(o.PhoneListen, ",") {
+		if host, _, err := net.SplitHostPort(strings.TrimSpace(address)); err == nil && tailnetIP(net.ParseIP(host)) {
 			phoneOnTailnet = true
 		}
 	}
@@ -302,4 +307,10 @@ func HomeLAN() string {
 		}
 	}
 	return ""
+}
+
+// tailnetIP reports a Tailscale address (100.64.0.0/10).
+func tailnetIP(ip net.IP) bool {
+	ip4 := ip.To4()
+	return ip4 != nil && ip4[0] == 100 && ip4[1]&0xc0 == 64
 }

@@ -49,7 +49,8 @@ Goal: only your phone gets answers, and nobody else can read, send or spend anyt
 |---|---|
 | Someone else connects to the server as "the phone" | 256-bit token from `offping pair`, shown once; the server stores only its SHA-256 and compares in constant time; bad tokens get a bare 401 |
 | Eavesdropping or a fake server on the Wi-Fi | TLS with a self-signed certificate whose fingerprint the app pins at pairing (no certificate authority needed) |
-| Listening on every network by accident | `PHONE_LISTEN` must name a host (your home-network or Tailscale address); an empty host is refused |
+| Listening on every network by accident | Every `PHONE_LISTEN` address must name a host (your home-network and/or Tailscale address); an empty host is refused |
+| The phone joins another network where the home address belongs to someone else | The app pins the server's certificate, so a stranger at the same address fails the TLS handshake and the app moves on to Tailscale |
 | Oversized or flooding requests | 1 MB request limit, 100 messages per batch, header and write timeouts |
 | A leaked pairing line | `offping pair` again replaces the token (and `--new-cert` the certificate); the old line stops working |
 | No open port on the phone | The app connects out to the server; the phone listens on nothing |

@@ -110,6 +110,16 @@ func TestTagsReplayContinueAndCrossCheck(t *testing.T) {
 	if g.last() != second {
 		t.Fatalf("#1 MORE: %q", g.last())
 	}
+	text(b, "MORE #1") // tag last, as the reply's ending suggests
+	third := g.last()
+	if !strings.Contains(third, "(3/3)") || !strings.HasSuffix(third, " #1") {
+		t.Fatalf("MORE #1: %q", third)
+	}
+	text(b, "#1")
+	text(b, "AI next #1.")
+	if g.last() != second {
+		t.Fatalf("AI next #1.: %q", g.last())
+	}
 	text(b, "AI short question")
 	if g.last() != "ai says hi #2" {
 		t.Fatalf("second answer: %q", g.last())
@@ -335,6 +345,24 @@ func TestCheckReportsWithoutSecrets(t *testing.T) {
 		"Set GATEWAY_USER and GATEWAY_PASS", "ALLOWED_NUMBERS must contain numbers", "NTFY_TOPIC must contain only"} {
 		if !strings.Contains(errs, want) {
 			t.Errorf("missing error %q in:\n%s", want, errs)
+		}
+	}
+}
+
+func TestTagFirst(t *testing.T) {
+	for in, want := range map[string]string{
+		"MORE #34":           "#34 MORE",
+		"more #34":           "#34 more",
+		" Next #7. ":         "#7 Next",
+		"AI MORE #34":        "AI #34 MORE",
+		"AI 4821 more #3!":   "AI 4821 #3 more",
+		"#34 MORE":           "#34 MORE",
+		"AI tell me more #3": "AI tell me more #3", // a question, not a continue
+		"MORE":               "MORE",
+		"more #x":            "more #x",
+	} {
+		if got := TagFirst(in); got != want {
+			t.Errorf("TagFirst(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

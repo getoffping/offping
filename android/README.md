@@ -15,7 +15,8 @@ Status: **milestone 2 (app MVP) built and tested on the computer; not yet instal
 ## Release signing
 
 Release APKs are signed with OffPing's own key when `~/.config/offping-android/keystore.properties` exists (or
-`OFFPING_KEYSTORE` names one). The key and its password never go into git. **Back the folder up**: Android only
+`OFFPING_KEYSTORE` names one). The key and its password never go into git. **Backup (2026-12-14): Apple Passwords, entry "OffPing app signing key"** (the folder zipped, base64 text in Notes;
+restore: copy the note, `pbpaste | base64 -D > key.zip`, unzip into `~/`). **Back the folder up**: Android only
 installs an update signed with the same key, so a lost key means every user must uninstall and set up again.
 App ID: `io.github.getoffping.gateway`.
 
@@ -40,7 +41,8 @@ OLLAMA_MODEL=qwen3.8-4b-distill:latest android/tools/live-test.sh
 
 1. USB debugging on, then `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 2. Open the app: **Allow SMS** (if Android says it's restricted: App info → ⋮ → Allow restricted settings).
-3. On the server: `offping pair --address <its address>:8443`; paste the line in the app; enter your number(s).
+3. On the server: `offping pair` (addresses from `PHONE_LISTEN`, home Wi-Fi first); paste the line in the app; enter
+   your number(s).
 4. **Allow running in the background**; on ColorOS also Auto launch and lock in Recents.
-5. Server: `GATEWAY_MODE=companion`, `PHONE_LISTEN=<same address>` in `.env`, restart OffPing. SMS Gateway stays
+5. Server: `GATEWAY_MODE=companion`, `PHONE_LISTEN=<home address>,<Tailscale address>` in `.env`, restart OffPing. SMS Gateway stays
    installed as the rollback (switch `GATEWAY_MODE` back).

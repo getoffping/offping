@@ -10,6 +10,12 @@
 - `offping setup` (guided, tests each step, installs the service, shows a pairing QR code), `status`, `logs`, `check`,
   `pair`, and on Linux `sudo offping install-sleeper` and `sudo offping harden`.
 - Tags: every answer ends with `#N`; `#N`, `#N MORE`, `#N <follow-up>` and `AIPRO #N …` refer back to it.
+- **Home Wi-Fi first, Tailscale when away:** `PHONE_LISTEN` takes several addresses and one pairing line carries
+  them all; the app switches by itself (tested: 3 s to Tailscale, back home within seconds). At home the link needs
+  neither Tailscale nor internet.
+- The app shows its last error in plain words on screen and in the `STATUS` reply, which also names the address in
+  use. A new `offping pair` works without restarting the server.
+- `MORE #12` works as well as `#12 MORE`; texts that get no answer are logged (first 40 characters).
 - Optional ntfy push alert when the gateway is unreachable. Downloads for Linux (amd64, arm64) and macOS, with checksums.
 
 ## 1.1.0 (2026-11-30)

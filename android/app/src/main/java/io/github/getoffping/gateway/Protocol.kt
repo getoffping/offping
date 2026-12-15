@@ -21,32 +21,87 @@ import org.json.JSONObject
 // Everything in this file is plain Java/Kotlin (no Android classes), so it is tested on the computer
 // against the real Go server. Protocol v1: docs/COMPANION_APP.md.
 
-/** The line `offping pair` prints: offping://host:port#<token>.<fingerprint> */
-data class Pairing(val host: String, val port: Int, val token: String, val fingerprint: String) {
-    val baseUrl: String
-        get() = "https://" + (if (host.contains(':')) "[$host]" else host) + ":" + port
+/** One place the server listens, e.g. its home Wi-Fi address or its Tailscale address. */
+data class Address(val host: String, val port: Int) {
+    val baseUrl: String get() = "https://" + toString()
+    override fun toString() = (if (host.contains(':')) "[$host]" else host) + ":" + port
 
+    companion object {
+        fun parse(text: String): Address? {
+            val (host, portText) = if (text.startsWith("[")) {
+                text.substringAfter('[').substringBefore(']') to text.substringAfter("]:", "")
+            } else {
+                text.substringBeforeLast(':') to text.substringAfterLast(':', "")
+            }
+            val port = portText.toIntOrNull() ?: return null
+            if (host.isEmpty() || port !in 1..65535) return null
+            return Address(host, port)
+        }
+    }
+}
+
+/**
+ * The line `offping pair` prints: offping://host:port[,host:port…]#<token>.<fingerprint>. The addresses are in
+ * order of preference (home Wi-Fi first, then Tailscale); token and certificate are the same for all of them.
+ */
+data class Pairing(val addresses: List<Address>, val token: String, val fingerprint: String) {
     companion object {
         private val b64url = Regex("^[A-Za-z0-9_-]+$")
 
         fun parse(line: String): Pairing? {
             val rest = line.trim().removePrefix("offping://").takeIf { line.trim().startsWith("offping://") } ?: return null
-            val address = rest.substringBefore('#', "")
+            val addressText = rest.substringBefore('#', "")
             val secret = rest.substringAfter('#', "")
             val token = secret.substringBeforeLast('.', "")
             val fingerprint = secret.substringAfterLast('.', "")
-            if (address.isEmpty() || token.length < 32 || fingerprint.length != 43 ||
+            if (addressText.isEmpty() || token.length < 32 || fingerprint.length != 43 ||
                 !b64url.matches(token) || !b64url.matches(fingerprint)
             ) return null
-            val (host, portText) = if (address.startsWith("[")) {
-                address.substringAfter('[').substringBefore(']') to address.substringAfter("]:", "")
-            } else {
-                address.substringBeforeLast(':') to address.substringAfterLast(':', "")
-            }
-            val port = portText.toIntOrNull() ?: return null
-            if (host.isEmpty() || port !in 1..65535) return null
-            return Pairing(host, port, token, fingerprint)
+            val parts = addressText.split(',').map { it.trim() }
+            if (parts.size > 4) return null
+            val addresses = parts.map { Address.parse(it) ?: return null }
+            return Pairing(addresses, token, fingerprint)
         }
+    }
+}
+
+/**
+ * Which pairing address to use: the earliest one that works. After a network failure on the current address
+ * the next one is tried at once; after the last one fails, it starts over from the first (after a back-off).
+ */
+class AddressChooser(private val count: Int) {
+    @Volatile var current = 0
+        private set
+
+    /** A request to address [index] failed to connect. True when a later address should be tried right away. */
+    @Synchronized
+    fun failed(index: Int): Boolean {
+        if (count < 2) return false
+        if (index == current) current = (index + 1) % count
+        return current > index
+    }
+
+    /** The preferred address answered again (e.g. the phone is back on home Wi-Fi). */
+    @Synchronized
+    fun use(index: Int) {
+        current = index.coerceIn(0, maxOf(0, count - 1))
+    }
+}
+
+/** A short, plain description of why a request failed, for the screen and the STATUS reply. */
+object Problems {
+    fun describe(e: Throwable, address: Address): String {
+        val causes = generateSequence(e) { it.cause }.toList()
+        return when {
+            e is HttpException && e.code == 401 -> "the server refused this pairing (HTTP 401): pair again with the newest line"
+            e is HttpException -> "the server at $address answered HTTP ${e.code}"
+            causes.any { it is CertificateException } -> "the certificate at $address doesn't match the pairing"
+            e is java.net.ConnectException -> "nothing answers at $address (is offping running?)"
+            e is java.net.SocketTimeoutException -> "no answer from $address in time (check Wi-Fi or Tailscale)"
+            e is java.net.NoRouteToHostException || e is java.net.UnknownHostException ->
+                "can't reach $address (check Wi-Fi or Tailscale)"
+            else -> "${e.javaClass.simpleName} reaching $address" + (e.message?.let { ": $it" } ?: "")
+        }.take(160)
     }
 }
 
@@ -78,8 +133,13 @@ data class PhoneInfo(val appVersion: String, val battery: Int, val charging: Boo
 
 class HttpException(val code: Int) : IOException("server answered HTTP $code")
 
-/** Talks to the OffPing server. Every successful call counts as contact (onContact). */
-class ServerClient(private val pairing: Pairing, private val onContact: () -> Unit = {}) {
+/** Talks to the OffPing server at one of its addresses. Every successful call counts as contact (onContact). */
+class ServerClient(
+    private val pairing: Pairing,
+    val address: Address = pairing.addresses.first(),
+    private val connectTimeoutMs: Int = 10_000,
+    private val onContact: () -> Unit = {},
+) {
     private val sockets: SSLSocketFactory = SSLContext.getInstance("TLS").apply {
         init(null, arrayOf(PinningTrustManager(pairing.fingerprint)), SecureRandom())
     }.socketFactory
@@ -88,12 +148,12 @@ class ServerClient(private val pairing: Pairing, private val onContact: () -> Un
     private val anyHost = HostnameVerifier { _, _ -> true }
 
     private fun call(method: String, path: String, body: JSONObject?, readTimeoutMs: Int = 30_000): JSONObject {
-        val c = URL(pairing.baseUrl + path).openConnection() as HttpsURLConnection
+        val c = URL(address.baseUrl + path).openConnection() as HttpsURLConnection
         try {
             c.sslSocketFactory = sockets
             c.hostnameVerifier = anyHost
             c.requestMethod = method
-            c.connectTimeout = 10_000
+            c.connectTimeout = connectTimeoutMs
             c.readTimeout = readTimeoutMs
             c.useCaches = false
             c.setRequestProperty("Authorization", "Bearer " + pairing.token)
@@ -173,10 +233,13 @@ object Commands {
         else -> "${seconds / 86400} days"
     }
 
+    /** [problem] is the latest error, given only while it is newer than the last contact. */
     fun statusText(contactAgoSeconds: Long?, queued: Int, battery: Int, charging: Boolean, network: String,
-                   version: String): String {
-        val server = if (contactAgoSeconds == null) "server not reached yet" else "server contact ${ago(contactAgoSeconds)} ago"
+                   version: String, via: String = "", problem: String = "", problemAgoSeconds: Long = 0): String {
+        val server = (if (contactAgoSeconds == null) "server not reached yet" else "server contact ${ago(contactAgoSeconds)} ago") +
+            (if (via.isNotEmpty() && contactAgoSeconds != null) " via $via" else "")
         val power = "battery $battery%" + if (charging) " charging" else ""
-        return "OffPing: $server | queue $queued | $power | $network | app $version"
+        val error = if (problem.isEmpty()) "" else " | error ${ago(problemAgoSeconds)} ago: $problem"
+        return "OffPing: $server | queue $queued | $power | $network | app $version$error"
     }
 }

@@ -22,7 +22,7 @@ Your phone ──SMS──▶ Spare phone: OffPing Gateway app ──home Wi-Fi 
 | `AIPRO <question>` | Your Claude plan via Claude Code |
 | `GPT <question>` | Your ChatGPT plan via Codex (**experimental**) |
 | `MORE` | The next part of a long answer |
-| `#12` / `#12 MORE` / `#12 <follow-up>` | Replay answer #12, its next part, or ask about it again |
+| `#12` / `#12 MORE` (or `MORE #12`) / `#12 <follow-up>` | Replay answer #12, its next part, or ask about it again |
 | `AIPRO #12 is this correct?` | Ask Claude to check answer #12 |
 | `<TRIGGER> new` | Start a fresh conversation |
 | `STATUS` / `FIX` | Answered by the spare phone itself, even when the computer is off |

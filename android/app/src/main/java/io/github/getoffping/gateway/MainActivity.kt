@@ -63,8 +63,8 @@ class MainActivity : Activity() {
         }
 
         heading("2. Pair with your server")
-        note("On the server run:  offping pair --address <its address>:8443  and paste the line it prints. " +
-            "It works like a password.")
+        note("On the server run:  offping pair  and paste the line it prints. It works like a password. " +
+            "If it lists two addresses (home Wi-Fi, then Tailscale), the app uses home Wi-Fi when it can.")
         val pairing = field("offping://…", settings.pairingLine, password = true)
         button("Pair and start") {
             val line = pairing.text.toString().trim()
@@ -120,11 +120,17 @@ class MainActivity : Activity() {
         val paired = settings.pairing
         val lines = mutableListOf(
             (if (sms) "✓" else "✗") + " SMS allowed",
-            (if (paired != null) "✓ Paired with ${paired.host}:${paired.port}" else "✗ Not paired"),
+            (if (paired != null) "✓ Paired with " + paired.addresses.joinToString(", ") else "✗ Not paired"),
             (if (settings.owners.isNotEmpty()) "✓" else "✗") + " Owner numbers: ${settings.owners.size}",
             (if (battery) "✓" else "✗") + " Unrestricted battery use",
         )
-        if (paired != null) lines += GatewayService.statusText(this).removePrefix("OffPing: ")
+        if (paired != null) {
+            lines += GatewayService.statusText(this).removePrefix("OffPing: ")
+            if (settings.lastProblemAt > 0) {
+                val ago = Commands.ago((System.currentTimeMillis() - settings.lastProblemAt) / 1000)
+                lines += "Last problem $ago ago: ${settings.lastProblem}"
+            }
+        }
         status.text = lines.joinToString("\n")
         status.visibility = View.VISIBLE
     }

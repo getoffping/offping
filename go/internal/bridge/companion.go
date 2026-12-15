@@ -46,6 +46,7 @@ type PhoneInfo struct {
 	Charging   bool   `json:"charging"`
 	Network    string `json:"network"`
 	SIM        string `json:"sim,omitempty"`
+	Via        string `json:"via,omitempty"` // set by the server: the address the app reached it on
 }
 
 type outItem struct {
@@ -80,19 +81,23 @@ type sendResult struct {
 }
 
 type companionLink struct {
-	cfg      *Config
-	log      *log.Logger
-	mu       sync.Mutex
-	st       *CompanionState
-	handed   map[string]bool
-	inboxCh  chan struct{}
-	outboxCh chan struct{} // closed and replaced to wake every long-poll
-	waiters  map[string]chan sendResult
-	check    func(string) bool
-	now      func() time.Time
-	online   bool
-	lastSave time.Time
-	addr     string // where the listener ended up (tests use port 0)
+	cfg        *Config
+	log        *log.Logger
+	mu         sync.Mutex
+	st         *CompanionState
+	handed     map[string]bool
+	inboxCh    chan struct{}
+	outboxCh   chan struct{} // closed and replaced to wake every long-poll
+	waiters    map[string]chan sendResult
+	checkMu    sync.Mutex
+	check      func(string) bool
+	pairedAt   time.Time // modification time of the pairing file that check was read from
+	now        func() time.Time
+	online     bool
+	lastSave   time.Time
+	lastReject time.Time
+	addr       string // where the first listener ended up (tests use port 0)
+	via        string // the server address the app's latest request arrived on
 }
 
 func newCompanionLink(cfg *Config, logger *log.Logger) *companionLink {
@@ -124,31 +129,45 @@ func (l *companionLink) Start(ctx context.Context) error {
 		return fmt.Errorf("companion app not paired (%v): run `offping pair`", err)
 	}
 	l.check = check
+	if info, err := os.Stat(l.cfg.PairingFile); err == nil {
+		l.pairedAt = info.ModTime()
+	}
 	cert, err := tls.LoadX509KeyPair(l.cfg.PhoneCertFile, l.cfg.PhoneKeyFile)
 	if err != nil {
 		return fmt.Errorf("companion certificate: %w (run `offping pair`)", err)
 	}
-	listener, err := net.Listen("tcp", l.cfg.PhoneListen)
-	if err != nil {
-		return fmt.Errorf("companion: can't listen on %s: %w", l.cfg.PhoneListen, err)
-	}
-	l.mu.Lock()
-	l.addr = listener.Addr().String()
-	l.mu.Unlock()
 	srv := &http.Server{
 		Handler:           l.routes(),
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second, WriteTimeout: 75 * time.Second,
-		ErrorLog: log.New(discardWriter{}, "", 0), // TLS probes from scanners aren't worth a log line
+		ErrorLog: log.New(&limitedLog{out: l.log, prefix: "companion: "}, "", 0), // TLS errors, at most one a minute
 	}
-	go srv.ServeTLS(listener, "", "")
+	// Every PHONE_LISTEN address gets a listener. One that isn't available yet (Wi-Fi or Tailscale still coming
+	// up after boot) is retried in the background, so the other one keeps working meanwhile.
+	listening := 0
+	var firstErr error
+	for _, address := range l.cfg.PhoneAddresses() {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			l.log.Printf("companion: can't listen on %s yet (%v); retrying every 30 s", address, err)
+			go l.listenLater(ctx, srv, address)
+			continue
+		}
+		l.serve(srv, listener, cert)
+		listening++
+	}
+	if listening == 0 {
+		return fmt.Errorf("companion: can't listen on %s: %w", l.cfg.PhoneListen, firstErr)
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
-	l.log.Printf("companion: listening on https://%s (certificate %s…)", listener.Addr(), CertFingerprint(cert.Certificate[0])[:12])
 	l.mu.Lock()
 	queued := len(l.st.Inbox) + len(l.st.Outbox)
 	l.mu.Unlock()
@@ -158,16 +177,62 @@ func (l *companionLink) Start(ctx context.Context) error {
 	return nil
 }
 
-// Addr is where the listener runs (useful when PHONE_LISTEN used port 0).
+func (l *companionLink) serve(srv *http.Server, listener net.Listener, cert tls.Certificate) {
+	l.mu.Lock()
+	if l.addr == "" {
+		l.addr = listener.Addr().String()
+	}
+	l.mu.Unlock()
+	go srv.ServeTLS(listener, "", "")
+	l.log.Printf("companion: listening on https://%s (certificate %s…)", listener.Addr(), CertFingerprint(cert.Certificate[0])[:12])
+}
+
+func (l *companionLink) listenLater(ctx context.Context, srv *http.Server, address string) {
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			continue
+		}
+		if ctx.Err() != nil {
+			listener.Close()
+			return
+		}
+		l.serve(srv, listener, srv.TLSConfig.Certificates[0])
+		return
+	}
+}
+
+// Addr is where the first listener runs (useful when PHONE_LISTEN used port 0).
 func (l *companionLink) Addr() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.addr
 }
 
-type discardWriter struct{}
+// limitedLog passes on at most one server error line a minute (handshake failures, scanners).
+type limitedLog struct {
+	out    *log.Logger
+	prefix string
+	mu     sync.Mutex
+	last   time.Time
+}
 
-func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+func (l *limitedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if time.Since(l.last) > time.Minute {
+		l.last = time.Now()
+		l.out.Printf("%s%s", l.prefix, strings.TrimSpace(string(p)))
+	}
+	return len(p), nil
+}
 
 var errPhoneNeverSeen = errors.New("companion app has not connected yet")
 var errPhoneOffline = errors.New("companion app not connected")
@@ -289,17 +354,50 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// tokenOK checks a token. When it doesn't match and the pairing file changed since it was read (a new
+// `offping pair`), the new pairing is loaded first, so pairing again needs no restart.
+func (l *companionLink) tokenOK(token string) bool {
+	l.checkMu.Lock()
+	defer l.checkMu.Unlock()
+	if l.check(token) {
+		return true
+	}
+	info, err := os.Stat(l.cfg.PairingFile)
+	if err != nil || info.ModTime().Equal(l.pairedAt) {
+		return false
+	}
+	check, err := tokenChecker(l.cfg)
+	if err != nil {
+		return false
+	}
+	l.check, l.pairedAt = check, info.ModTime()
+	l.log.Printf("companion: loaded the new pairing (the previous line no longer works)")
+	return l.check(token)
+}
+
 // auth checks the token and records the contact; failures get a bare 401 and no detail.
 func (l *companionLink) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || !l.check(strings.TrimSpace(token)) {
+		if !ok || !l.tokenOK(strings.TrimSpace(token)) {
+			l.mu.Lock()
+			if l.now().Sub(l.lastReject) > time.Minute { // at most one line a minute
+				l.lastReject = l.now()
+				l.log.Printf("companion: refused a request from %s with an unknown token (pair the app again with the newest line)", r.RemoteAddr)
+			}
+			l.mu.Unlock()
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		l.mu.Lock()
 		l.st.LastSeen = float64(l.now().UnixNano()) / 1e9
+		if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && a.String() != l.via {
+			if l.via != "" {
+				l.log.Printf("companion: phone now connects via %s", a)
+			}
+			l.via = a.String()
+		}
 		if !l.online {
 			l.online = true
 			l.log.Printf("companion: phone connected")
@@ -319,6 +417,7 @@ func (l *companionLink) hello(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l.mu.Lock()
+	info.Via = l.via
 	l.st.Phone = &info
 	pending := len(l.st.Outbox)
 	l.mu.Unlock()

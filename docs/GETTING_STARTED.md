@@ -49,7 +49,7 @@ From your own phone, text the spare phone's number:
 |---|---|
 | `AI why is the sky blue?` | from the local AI on your computer |
 | `AIPRO …` | from your Claude plan (if set up) |
-| `MORE` | the next part of a long answer |
+| `MORE` | the next part of a long answer (`MORE #12` or `#12 MORE` for answer #12) |
 | `#12 …` | a follow-up to answer #12 (every answer ends with its tag) |
 | `AI new` | start a fresh conversation |
 | `STATUS` / `FIX` | answered by the spare phone itself, even when the computer is off |
@@ -66,5 +66,9 @@ offping check       # settings, AI model, Claude sign-in, the phone's last conta
 
 ## Away from home
 
-If the spare phone leaves your home Wi-Fi, install Tailscale on both the phone and the computer, run
-`offping pair --address <the computer's 100.x.y.z address>:8443`, and pair the app again.
+If the spare phone leaves your home Wi-Fi, install Tailscale on both the phone and the computer and give the
+server both addresses, home first: `PHONE_LISTEN=<home address>:8443,<100.x.y.z address>:8443` in `.env`
+(`offping setup` suggests this). Restart OffPing, run `offping pair`, and pair the app again. The app then uses
+home Wi-Fi when it can and Tailscale when it's away, and switches by itself. Open port 8443 on both in the firewall:
+`sudo ufw allow from <home network>/24 to any port 8443 proto tcp` and
+`sudo ufw allow in on tailscale0 to any port 8443 proto tcp` (`sudo offping harden` does both).

@@ -135,11 +135,20 @@ func TestHardenSafetyChecks(t *testing.T) {
 	}
 	f.sshdOK = true
 	f.calls = nil
-	if err := Harden(h, HardenOptions{LAN: "192.168.1.0/24", PhoneListen: "100.64.0.7:8443"}); err != nil {
+	if err := Harden(h, HardenOptions{LAN: "192.168.1.0/24", PhoneListen: "192.168.1.20:8443, 100.64.0.7:8443"}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(strings.Join(f.calls, "\n"), "shields-up") {
+	calls := strings.Join(f.calls, "\n")
+	if strings.Contains(calls, "shields-up") {
 		t.Fatal("shields-up would block an app that connects over Tailscale")
+	}
+	for _, want := range []string{
+		"ufw allow from 192.168.1.0/24 to any port 8443 proto tcp comment OffPing companion app",
+		"ufw allow in on tailscale0 to any port 8443 proto tcp comment OffPing companion app over Tailscale",
+	} {
+		if !strings.Contains(calls, want) {
+			t.Fatalf("missing %q in:\n%s", want, calls)
+		}
 	}
 	if err := Harden(h, HardenOptions{LAN: "not-a-network"}); err == nil {
 		t.Fatal("a bad --lan must be refused")

@@ -131,6 +131,20 @@ func SplitParts(text string, size int, tag string) ([]string, error) {
 
 var tagPattern = regexp.MustCompile(`(?s)^#([0-9]+)(?:\s+(.*))?$`)
 
+// moreTagLast matches a continue word written before the tag ("MORE #12", "AI 4821 next #12."), optionally after
+// a trigger word and PIN.
+var moreTagLast = regexp.MustCompile(`(?i)^((?:\S+\s+(?:[0-9]+\s+)?)?)(more|next|continue)[.!]*\s+#([0-9]+)[.!]*$`)
+
+// TagFirst rewrites "MORE #12" as "#12 MORE", the order the rest of the parser expects. Replies end in
+// "(1/3, text MORE) #12", so people naturally type the tag last.
+func TagFirst(text string) string {
+	t := strings.TrimSpace(text)
+	if m := moreTagLast.FindStringSubmatch(t); m != nil {
+		return m[1] + "#" + m[3] + " " + m[2]
+	}
+	return text
+}
+
 // TaggedQuestion splits "#12 follow-up" into ("12", "follow-up"); other text comes back unchanged.
 func TaggedQuestion(text string) (string, string) {
 	m := tagPattern.FindStringSubmatch(strings.TrimSpace(text))

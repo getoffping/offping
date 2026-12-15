@@ -141,7 +141,7 @@ func (b *Bridge) Handle(ctx context.Context, msg Message) {
 		b.log.Printf("ignored sender %s", number)
 		return
 	}
-	text := msg.ContentPreview
+	text := TagFirst(msg.ContentPreview)
 	trigger, question := Route(text, b.cfg.SMSPin)
 	if trigger == "" {
 		tag, _ := TaggedQuestion(text)
@@ -151,6 +151,11 @@ func (b *Bridge) Handle(ctx context.Context, msg Message) {
 		case b.cfg.SMSPin == "" && tag != "":
 			question = strings.TrimSpace(text)
 		default:
+			preview := []rune(strings.TrimSpace(text))
+			if len(preview) > 40 {
+				preview = append(preview[:40], '…')
+			}
+			b.log.Printf("no trigger word from %s, not answered: %q", number, string(preview))
 			return
 		}
 	}
@@ -331,7 +336,7 @@ func (b *Bridge) Run(ctx context.Context) error {
 	}
 	source := b.cfg.GatewayURL + fallback
 	if b.cfg.Companion() {
-		source = "companion app on https://" + b.cfg.PhoneListen
+		source = "companion app on " + strings.Join(b.cfg.PhoneAddresses(), " or ")
 	}
 	b.log.Printf("polling %s every %ss; allowed=%s; triggers=%s; pin=%s; limits=%d/h per sender, %d/day",
 		source, pyFloat(b.cfg.PollSeconds), pyList(allowed), pyList(Triggers), pin,

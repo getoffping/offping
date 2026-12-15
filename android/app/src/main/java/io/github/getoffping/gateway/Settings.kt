@@ -26,6 +26,19 @@ class Settings(context: Context) {
         get() = prefs.getLong("last_contact", 0)
         set(v) = prefs.edit().putLong("last_contact", v).apply()
 
+    /** The server address of the last successful request. */
+    var via: String
+        get() = prefs.getString("via", "") ?: ""
+        set(v) = prefs.edit().putString("via", v).apply()
+
+    /** The latest failed request, in plain words, and when (ms since the epoch). */
+    val lastProblem: String get() = prefs.getString("problem", "") ?: ""
+    val lastProblemAt: Long get() = prefs.getLong("problem_at", 0)
+
+    fun recordProblem(text: String) {
+        prefs.edit().putString("problem", text).putLong("problem_at", System.currentTimeMillis()).apply()
+    }
+
     var serverAlertSent: Boolean
         get() = prefs.getBoolean("server_alert", false)
         set(v) = prefs.edit().putBoolean("server_alert", v).apply()

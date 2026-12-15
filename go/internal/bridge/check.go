@@ -281,7 +281,11 @@ func PhoneContact(cfg *Config, now time.Time) (string, bool) {
 		if p.Charging {
 			charging = " charging"
 		}
-		text += fmt.Sprintf(" (app %s, battery %d%%%s, %s)", p.AppVersion, p.Battery, charging, p.Network)
+		via := ""
+		if p.Via != "" {
+			via = ", via " + p.Via
+		}
+		text += fmt.Sprintf(" (app %s, battery %d%%%s, %s%s)", p.AppVersion, p.Battery, charging, p.Network, via)
 	}
 	if n := len(st.Inbox) + len(st.Outbox); n > 0 {
 		text += fmt.Sprintf(", %d queued", n)

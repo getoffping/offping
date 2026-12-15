@@ -220,7 +220,8 @@ func pair(out, errOut io.Writer, address string, newCert bool) int {
 	fmt.Fprintf(out, "Settings for %s (add them if they aren't there yet):\n", bridge.SettingsFile())
 	fmt.Fprintln(out, "  export GATEWAY_MODE=companion")
 	fmt.Fprintf(out, "  export PHONE_LISTEN=%s\n", address)
-	fmt.Fprintln(out, "Then restart OffPing. Pairing again replaces this line; the app must then pair again.")
+	fmt.Fprintln(out, "A running OffPing picks up this line by itself (restart it after --new-cert or a PHONE_LISTEN change).")
+	fmt.Fprintln(out, "Pairing again replaces this line; the app must then pair again.")
 	return 0
 }
 

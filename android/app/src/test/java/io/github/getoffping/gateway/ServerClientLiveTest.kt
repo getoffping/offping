@@ -61,4 +61,27 @@ class ServerClientLiveTest {
             assertTrue(e.toString(), e !is HttpException) // the TLS handshake itself failed
         }
     }
+
+    /** Like being away from home: the first address doesn't answer, the second (the real server) does. */
+    @Test fun movesOnToTheNextAddress() {
+        assumeTrue("set by tools/live-test.sh", line.isNotEmpty())
+        val real = Pairing.parse(line)!!
+        val pairing = real.copy(addresses = listOf(Address("127.0.0.1", 1)) + real.addresses)
+        val chooser = AddressChooser(pairing.addresses.size)
+        val problems = mutableListOf<String>()
+        var answered: Address? = null
+        for (attempt in 1..3) {
+            val client = ServerClient(pairing, pairing.addresses[chooser.current], 2_000)
+            try {
+                client.hello(PhoneInfo("test", 50, false, "Wi-Fi"))
+                answered = client.address
+                break
+            } catch (e: IOException) {
+                problems += Problems.describe(e, client.address)
+                assertTrue("should try the next address at once", chooser.failed(pairing.addresses.indexOf(client.address)))
+            }
+        }
+        assertEquals(real.addresses[0], answered)
+        assertEquals(listOf("nothing answers at 127.0.0.1:1 (is offping running?)"), problems)
+    }
 }

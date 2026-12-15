@@ -264,8 +264,9 @@ func LocalAddresses() (lan, tailnet []string) {
 func (w *wizard) companion() error {
 	w.set("GATEWAY_MODE", "companion")
 	lan, tailnet := LocalAddresses()
-	w.say("   The phone connects to this computer. Use its home Wi-Fi address if the phone stays at home,")
-	w.say("   or its Tailscale address (100.x.y.z) if the phone travels.")
+	w.say("   The phone connects to this computer: its home Wi-Fi address works at home, its Tailscale address")
+	w.say("   (100.x.y.z) from anywhere. Give both, home first, separated by a comma: the app uses home Wi-Fi when")
+	w.say("   it can and Tailscale when it's away.")
 	if len(lan) > 0 {
 		w.say("   Home network: %s", strings.Join(lan, ", "))
 	}
@@ -273,24 +274,40 @@ func (w *wizard) companion() error {
 		w.say("   Tailscale:    %s", strings.Join(tailnet, ", "))
 	}
 	def := w.values["PHONE_LISTEN"]
-	if def == "" && len(lan) > 0 {
-		def = lan[0] + ":8443"
-	} else if def == "" && len(tailnet) > 0 {
-		def = tailnet[0] + ":8443"
+	if def == "" {
+		var both []string
+		if len(lan) > 0 {
+			both = append(both, lan[0]+":8443")
+		}
+		if len(tailnet) > 0 {
+			both = append(both, tailnet[0]+":8443")
+		}
+		def = strings.Join(both, ",")
 	}
 	for {
 		address, err := w.ask("   Address the phone connects to (host:port)", def)
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(address, ":") {
-			address += ":8443"
+		var parts []string
+		valid := true
+		for _, a := range strings.Split(address, ",") {
+			if a = strings.TrimSpace(a); a == "" {
+				continue
+			}
+			if !strings.Contains(a, ":") {
+				a += ":8443"
+			}
+			if host, port, err := net.SplitHostPort(a); err != nil || host == "" || port == "" {
+				valid = false
+			}
+			parts = append(parts, a)
 		}
-		host, port, err := net.SplitHostPort(address)
-		if err != nil || host == "" || port == "" {
-			w.say("   Use host:port, e.g. 192.168.1.50:8443")
+		if !valid || len(parts) == 0 || len(parts) > 4 {
+			w.say("   Use host:port, e.g. 192.168.1.50:8443, or two separated by a comma")
 			continue
 		}
+		address = strings.Join(parts, ",")
 		w.set("PHONE_LISTEN", address)
 		cfg := &bridge.Config{PhoneCertFile: filepath.Join(w.Dir, "phone-cert.pem"),
 			PhoneKeyFile: filepath.Join(w.Dir, "phone-key.pem"), PairingFile: filepath.Join(w.Dir, "phone-pairing.json")}
@@ -303,11 +320,23 @@ func (w *wizard) companion() error {
 		}
 		w.pairing = line
 		w.say("   Paired: the pairing code is shown at the end, after the service starts.")
-		if w.GOOS == "linux" {
-			if _, err := exec.LookPath("ufw"); err == nil && strings.Count(host, ".") == 3 {
-				parts := strings.Split(host, ".")
-				w.say("   If the ufw firewall is on, let the phone in once (needs your password):")
-				w.say("   sudo ufw allow from %s.%s.%s.0/24 to any port %s proto tcp", parts[0], parts[1], parts[2], port)
+		if _, err := exec.LookPath("ufw"); w.GOOS == "linux" && err == nil {
+			said := false
+			for _, a := range strings.Split(address, ",") {
+				host, port, _ := net.SplitHostPort(a)
+				ip := net.ParseIP(host).To4()
+				if ip == nil {
+					continue
+				}
+				if !said {
+					w.say("   If the ufw firewall is on, let the phone in once (needs your password):")
+					said = true
+				}
+				if ip[0] == 100 && ip[1]&0xc0 == 64 {
+					w.say("   sudo ufw allow in on tailscale0 to any port %s proto tcp", port)
+				} else {
+					w.say("   sudo ufw allow from %d.%d.%d.0/24 to any port %s proto tcp", ip[0], ip[1], ip[2], port)
+				}
 			}
 		}
 		return nil

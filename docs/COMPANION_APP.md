@@ -28,8 +28,11 @@ Android** (the SMS API) and **MacroDroid** (`FIX` / `STATUS` by SMS, alerts). Se
 - The server gets a second gateway backend in Go: `GATEWAY_MODE=companion` (default stays `smsgateway`). The rest of
   the bridge (routing, tags, AI backends) is unchanged; only the "read inbox / send SMS" layer is swapped. The two
   backends sit behind one Go interface, so tests run the same end-to-end suite against both.
-- The server listens only on the addresses given in `PHONE_LISTEN` (e.g. its Tailscale IP), never `0.0.0.0` by default.
-- Tailscale stays the network path when the phone is away from home. On the same Wi-Fi it works without Tailscale.
+- The server listens only on the addresses given in `PHONE_LISTEN` (e.g. its home and Tailscale IPs), never
+  `0.0.0.0`. An address that isn't up yet (Wi-Fi or Tailscale still starting after boot) is retried every 30 s while
+  the others work. `offping status` shows which address the app uses.
+- With both addresses the app uses home Wi-Fi first and Tailscale only when it's away; on the same Wi-Fi it works
+  without Tailscale, and then without internet too.
 
 ## Protocol (version 1)
 
@@ -49,8 +52,10 @@ instead of inbox polling.
 ### Pairing
 
 `offping pair` on the server creates the device token and the self-signed certificate (both stored 0600 next to
-`.env`) and prints one pairing line, `offping://<host>:<port>#<token>.<fingerprint>`, also as a QR code if it can.
-The app scans or pastes it once. Re-running `pair` revokes the old token.
+`.env`) and prints one pairing line, `offping://<host>:<port>[,<host>:<port>…]#<token>.<fingerprint>`, also as a QR
+code if it can. The app scans or pastes it once. Re-running `pair` revokes the old token; a running server picks up
+the new one by itself (restart only after `--new-cert` or a `PHONE_LISTEN` change). Up to four addresses share the
+token and certificate; the app prefers them in the order given.
 
 ## App behaviour
 
@@ -61,9 +66,14 @@ The app scans or pastes it once. Re-running `pair` revokes the old token.
 - **SMS out:** `SmsManager.divideMessage` + `sendMultipartTextMessage` on the chosen SIM, with sent and delivery
   `PendingIntent`s reported back. A per-day cap (default 150, like today's gateway setting) protects the plan.
 - **Owner commands by SMS** (only from the owner's numbers, case and spaces ignored):
-  - `STATUS` → "server: connected 12 s ago | queue: 0 | battery 71% charging | Wi-Fi | app 1.0"
+  - `STATUS` → "OffPing: server contact 12 s ago via 192.168.1.50:8443 | queue 0 | battery 71% charging | Wi-Fi |
+    app 0.3.0", plus the latest error in plain words while nothing has worked since.
   - `FIX` → reconnect now, ask Tailscale to connect (its public intent), reply with the result.
   These never go to the AI, so a reply comes even when the server is down.
+- **Several addresses:** the app uses the first address that works (home: 4 s connect timeout). A connection
+  failure moves on to the next address at once; while on a later one it tries the first again every 5 min.
+- **Errors on screen:** the last failed request in plain words ("nothing answers at … (is offping running?)",
+  "the server refused this pairing (HTTP 401): pair again…"), with its age. No outside error service.
 - **Alerts:** if the server is unreachable for more than 15 min, the app texts the owner once, and once more when it
   is back (replacing MacroDroid's VPN alert). Low battery (< 20 %, not charging) also texts the owner once.
 - **Boot:** `RECEIVE_BOOT_COMPLETED` starts the service. The app asks for the battery-optimisation exemption once and

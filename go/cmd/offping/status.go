@@ -81,7 +81,7 @@ func status(out io.Writer, runCmd func(string, ...string) (string, error)) int {
 	if cfg.Companion() {
 		var contact string
 		contact, phoneOK = bridge.PhoneContact(cfg, now)
-		fmt.Fprintf(out, "Gateway:          companion app on https://%s, %s", cfg.PhoneListen, contact)
+		fmt.Fprintf(out, "Gateway:          companion app on %s, %s", strings.Join(cfg.PhoneAddresses(), " or "), contact)
 	} else {
 		fmt.Fprintf(out, "Gateway:          %s", cfg.GatewayURL)
 		if cfg.GatewayFallbackURL != "" {

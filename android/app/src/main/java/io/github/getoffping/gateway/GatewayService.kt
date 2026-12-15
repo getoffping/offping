@@ -34,6 +34,8 @@ class GatewayService : Service() {
     private val startedAt = System.currentTimeMillis()
     private lateinit var settings: Settings
     private lateinit var store: Store
+    private var chooser = AddressChooser(1)
+    private var chooserFor: Pairing? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,9 +76,34 @@ class GatewayService : Service() {
         super.onDestroy()
     }
 
-    private fun client(): ServerClient? {
+    /** A client for the address in use now (home Wi-Fi first when the pairing lists several). */
+    private fun client(index: Int? = null): ServerClient? {
         val p = settings.pairing ?: return null
-        return ServerClient(p) { settings.lastContact = System.currentTimeMillis() }
+        synchronized(this) {
+            if (p != chooserFor) { chooser = AddressChooser(p.addresses.size); chooserFor = p }
+        }
+        val i = (index ?: chooser.current).coerceIn(0, p.addresses.lastIndex)
+        val address = p.addresses[i]
+        // An earlier address (home Wi-Fi) gets a short connect timeout, so being away costs only a few seconds.
+        val timeout = if (i < p.addresses.lastIndex) 4_000 else 10_000
+        return ServerClient(p, address, timeout) { contact(address) }
+    }
+
+    private fun contact(address: Address) {
+        settings.lastContact = System.currentTimeMillis()
+        if (settings.via != address.toString()) settings.via = address.toString()
+    }
+
+    /**
+     * Records why a request failed. A connection failure moves on to the next address; returns true when that
+     * address should be tried at once (no back-off).
+     */
+    private fun failed(c: ServerClient, e: Exception, what: String): Boolean {
+        Log.w(TAG, "$what failed via ${c.address}: ${e.message}")
+        settings.recordProblem(Problems.describe(e, c.address))
+        val p = settings.pairing ?: return false
+        if (e is HttpException) return false // the server answered: another address won't help
+        return chooser.failed(p.addresses.indexOf(c.address))
     }
 
     /** Waits up to ms, or until poke() / restart. */
@@ -99,12 +126,12 @@ class GatewayService : Service() {
         while (running) {
             val batch = store.pending(100)
             if (batch.isEmpty()) { pause(30_000); continue }
+            val c = client() ?: return
             try {
-                store.remove(client()?.received(batch) ?: emptyList())
+                store.remove(c.received(batch))
                 failures = 0
             } catch (e: Exception) {
-                Log.w(TAG, "push failed: ${e.message}")
-                backoff(failures++)
+                if (!failed(c, e, "push")) backoff(failures++)
             }
         }
     }
@@ -112,14 +139,13 @@ class GatewayService : Service() {
     private fun pollLoop() {
         var failures = 0
         while (running) {
+            val c = client() ?: return
             try {
-                val c = client() ?: return
                 flushReports()
                 for (m in c.outbox(55)) handleOutgoing(m)
                 failures = 0
             } catch (e: Exception) {
-                Log.w(TAG, "outbox failed: ${e.message}")
-                backoff(failures++)
+                if (!failed(c, e, "outbox")) backoff(failures++)
             }
         }
     }
@@ -153,11 +179,17 @@ class GatewayService : Service() {
     private fun tickLoop() {
         var lastHello = 0L
         var lastPrune = 0L
+        var lastProbe = 0L
         while (running) {
             val now = System.currentTimeMillis()
             val phone = phoneInfo(this)
             if (now - lastHello >= 60_000) {
-                try { client()?.hello(phone); lastHello = now } catch (e: Exception) { Log.w(TAG, "hello failed: ${e.message}") }
+                val c = client()
+                try { c?.hello(phone); lastHello = now } catch (e: Exception) { if (c != null) failed(c, e, "hello") }
+            }
+            if (chooser.current > 0 && now - lastProbe >= PREFER_FIRST_EVERY_MS) {
+                lastProbe = now
+                preferFirst(phone)
             }
             if (now - lastPrune > 6 * 3_600_000L) { store.prune(); lastPrune = now }
             alerts(now, phone)
@@ -187,11 +219,31 @@ class GatewayService : Service() {
         }
     }
 
-    /** One direct try before alerting: the app may just have been frozen while the server was fine. */
-    private fun serverAnswersNow(phone: PhoneInfo): Boolean = try {
-        client()?.hello(phone) != null // a successful request also records the contact
-    } catch (e: Exception) {
-        false
+    /** Back on home Wi-Fi? A quiet try of the first address; errors here are expected when away. */
+    private fun preferFirst(phone: PhoneInfo) {
+        val c = client(0) ?: return
+        try {
+            c.hello(phone)
+            chooser.use(0)
+            Log.i(TAG, "back on ${c.address}")
+            wakeUp()
+        } catch (_: Exception) {}
+    }
+
+    /** One direct try of every address before alerting: the app may just have been frozen while the server was fine. */
+    private fun serverAnswersNow(phone: PhoneInfo): Boolean {
+        val count = settings.pairing?.addresses?.size ?: return false
+        for (i in 0 until count) {
+            val c = client(i) ?: return false
+            try {
+                c.hello(phone) // a successful request also records the contact
+                chooser.use(i)
+                return true
+            } catch (e: Exception) {
+                settings.recordProblem(Problems.describe(e, c.address))
+            }
+        }
+        return false
     }
 
     private fun alertOwners(owners: List<String>, text: String) {
@@ -216,6 +268,7 @@ class GatewayService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val SERVER_ALERT_MS = 15 * 60_000L
         private const val WAKE_EVERY_MS = 10 * 60_000L
+        private const val PREFER_FIRST_EVERY_MS = 5 * 60_000L
 
         @Volatile var instance: GatewayService? = null
 
@@ -263,8 +316,13 @@ class GatewayService : Service() {
         fun statusText(context: Context): String {
             val s = Settings(context)
             val info = phoneInfo(context)
-            val ago = if (s.lastContact == 0L) null else (System.currentTimeMillis() - s.lastContact) / 1000
-            return Commands.statusText(ago, Store.get(context).queued(), info.battery, info.charging, info.network, info.appVersion)
+            val now = System.currentTimeMillis()
+            val ago = if (s.lastContact == 0L) null else (now - s.lastContact) / 1000
+            // The latest error only while it is still the newest news (nothing has worked since).
+            val current = s.lastProblemAt > s.lastContact
+            return Commands.statusText(ago, Store.get(context).queued(), info.battery, info.charging, info.network,
+                info.appVersion, via = s.via, problem = if (current) s.lastProblem else "",
+                problemAgoSeconds = (now - s.lastProblemAt) / 1000)
         }
     }
 }

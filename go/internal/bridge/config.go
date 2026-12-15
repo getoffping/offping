@@ -49,7 +49,7 @@ type Config struct {
 
 	// Companion app (GATEWAY_MODE=companion): the phone connects to this server instead.
 	GatewayMode   string // GATEWAY_MODE: smsgateway (default) or companion
-	PhoneListen   string // PHONE_LISTEN: host:port the companion app connects to, e.g. 100.x.y.z:8443
+	PhoneListen   string // PHONE_LISTEN: host:port[,host:port] the companion app connects to, preferred first
 	PhoneCertFile string // server certificate the app pins (phone-cert.pem)
 	PhoneKeyFile  string // its private key (phone-key.pem, 0600)
 	PairingFile   string // hash of the app's token (phone-pairing.json, 0600)
@@ -229,3 +229,15 @@ func (c *Config) System() string {
 
 // Companion is true when the OffPing companion app is the gateway.
 func (c *Config) Companion() bool { return c.GatewayMode == "companion" }
+
+// PhoneAddresses lists PHONE_LISTEN's addresses in the app's order of preference (e.g. home Wi-Fi, then
+// Tailscale).
+func (c *Config) PhoneAddresses() []string {
+	var out []string
+	for _, a := range strings.Split(c.PhoneListen, ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}

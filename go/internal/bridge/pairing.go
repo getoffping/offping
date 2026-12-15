@@ -21,6 +21,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -34,12 +35,16 @@ type pairingRecord struct {
 
 func (c *Config) companionConfigurationErrors() []string {
 	var errs []string
-	host, port, err := net.SplitHostPort(c.PhoneListen)
-	switch {
-	case c.PhoneListen == "":
+	addresses := c.PhoneAddresses()
+	if len(addresses) == 0 {
 		errs = append(errs, "PHONE_LISTEN must name the address the app connects to, e.g. 100.64.0.1:8443")
-	case err != nil || host == "" || port == "":
-		errs = append(errs, "PHONE_LISTEN must be host:port, e.g. 100.64.0.1:8443 (an empty host would listen everywhere)")
+	}
+	for _, a := range addresses {
+		if host, port, err := net.SplitHostPort(a); err != nil || host == "" || port == "" {
+			errs = append(errs, "PHONE_LISTEN must be host:port, e.g. 100.64.0.1:8443, or several separated by "+
+				"commas (an empty host would listen everywhere)")
+			break
+		}
 	}
 	for _, f := range []string{c.PhoneCertFile, c.PhoneKeyFile, c.PairingFile} {
 		if _, err := os.Stat(f); err != nil {
@@ -118,13 +123,25 @@ func tokenHash(token string) string {
 }
 
 // Pair makes a new app token (revoking the old one), keeps or creates the certificate, and returns
-// the pairing line the app scans or pastes: offping://host:port#<token>.<fingerprint>
+// the pairing line the app scans or pastes: offping://host:port[,host:port…]#<token>.<fingerprint>.
+// address may list several host:port pairs separated by commas; the app tries them in that order.
 func Pair(cfg *Config, address string, renewCert bool) (string, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil || host == "" || port == "" {
-		return "", errors.New("the address must be host:port, e.g. 100.64.0.1:8443")
+	var hosts, joined []string
+	for _, a := range strings.Split(address, ",") {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
+		}
+		host, port, err := net.SplitHostPort(a)
+		if err != nil || host == "" || port == "" {
+			return "", errors.New("the address must be host:port, e.g. 100.64.0.1:8443 (several: separate with commas)")
+		}
+		hosts = append(hosts, host)
+		joined = append(joined, net.JoinHostPort(host, port))
 	}
-	fingerprint, err := ensureCertificate(cfg, []string{host}, renewCert)
+	if len(joined) == 0 || len(joined) > 4 {
+		return "", errors.New("give one to four addresses, e.g. 192.168.1.50:8443,100.64.0.1:8443")
+	}
+	fingerprint, err := ensureCertificate(cfg, hosts, renewCert)
 	if err != nil {
 		return "", fmt.Errorf("could not create the certificate: %w", err)
 	}
@@ -137,7 +154,7 @@ func Pair(cfg *Config, address string, renewCert bool) (string, error) {
 	if err := writePrivate(cfg.PairingFile, record); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("offping://%s#%s.%s", net.JoinHostPort(host, port), token, fingerprint), nil
+	return fmt.Sprintf("offping://%s#%s.%s", strings.Join(joined, ","), token, fingerprint), nil
 }
 
 // tokenChecker compares a presented token with the stored hash in constant time.
