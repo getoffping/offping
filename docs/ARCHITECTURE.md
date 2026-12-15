@@ -82,3 +82,39 @@ phone itself, so they never trigger the fallback. With both devices at home this
 - **Offline fallback:** answered questions are stored in `answer_cache.json` (600, git-ignored, last 500). If the
   model fails, the bridge replies with the closest earlier answer (Jaccard similarity of question words, at least 0.5),
   prefixed `(offline answer)`.
+
+## Version 0.5: one Go program and an Android app
+
+Since 0.5 OffPing is one self-contained `offping` program (Go; no Python) plus an optional Android app,
+**OffPing Gateway**, that replaces SMS Gateway for Android on the spare phone.
+
+```text
+your phone --SMS--> gateway phone: OffPing Gateway app (no open port; queues texts; answers STATUS/FIX itself)
+                          |  pushes each text at once over HTTPS pinned to the server's certificate
+                    server: offping --> Ollama (AI) / Claude Code (AIPRO) / Codex (GPT)
+                          |  the app long-polls for replies and sends them
+your phone <--SMS-- gateway phone
+```
+
+- `GATEWAY_MODE=companion` (recommended, the default in `offping setup`) or `smsgateway` (SMS Gateway for Android's
+  local API, as before). Routing, tags and the AI backends don't change between the two.
+- Lossless: texts wait on the phone until the server has them, and replies wait on the server until the phone has
+  sent them; a text pushed twice is answered once.
+- The app texts you if the server has been unreachable for 15 minutes (re-checking first) and when it is back, and at
+  low battery. It wakes itself every ~10 minutes because some Android versions freeze background apps.
+- At home, the phone reaches the server over Wi-Fi; Tailscale is only needed if the gateway phone travels.
+- Design and protocol: [COMPANION_APP.md](COMPANION_APP.md). Setup: [GETTING_STARTED.md](GETTING_STARTED.md).
+
+### Dependencies
+
+| Part | Role | Licence |
+|---|---|---|
+| `golang.org/x/text`, `rsc.io/qr` | Accent stripping; the pairing QR code | BSD-3 |
+| Ollama + a local model | `AI` answers | MIT (model licences vary) |
+| Claude Code / Codex CLIs | `AIPRO` / `GPT` with your own plan (optional) | Proprietary / Apache-2.0 |
+| Tailscale (optional) | Link when the gateway phone is away from home | Client BSD-3; hosted coordination |
+| ntfy (optional) | Push alert when the gateway is unreachable | Apache-2.0/GPLv2 |
+| SMS Gateway for Android (optional) | The older gateway mode | Apache-2.0 |
+
+The Android app uses only Android's own APIs: no third-party libraries.
+

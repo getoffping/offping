@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- **One Go program, no Python:** `offping` replaces `bridge.py`, `sleeper.py` and the setup scripts. Same settings
+  names and byte-for-byte the same SMS replies (checked against answers recorded from 1.1).
+- **OffPing Gateway**, an Android app that replaces SMS Gateway for Android: no open port on the phone, texts pushed
+  at once and queued until the computer has them, pinned HTTPS, `STATUS` / `FIX` answered by the phone itself, SMS
+  alerts when the computer is unreachable and at low battery. No third-party libraries.
+- `offping setup` (guided, tests each step, installs the service, shows a pairing QR code), `status`, `logs`, `check`,
+  `pair`, and on Linux `sudo offping install-sleeper` and `sudo offping harden`.
+- Tags: every answer ends with `#N`; `#N`, `#N MORE`, `#N <follow-up>` and `AIPRO #N …` refer back to it.
+- Optional ntfy push alert when the gateway is unreachable. Downloads for Linux (amd64, arm64) and macOS, with checksums.
+
 ## 1.1.0 (2026-11-30)
 
 - **Gateway fallback:** `GATEWAY_FALLBACK_URL` lets the bridge reach the phone over home Wi-Fi when Tailscale is down.

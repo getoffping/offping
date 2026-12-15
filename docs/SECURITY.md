@@ -42,3 +42,20 @@ Goal: only your phone gets answers, and nobody else can read, send or spend anyt
 - Tailscale node keys expire after 180 days by default. Leaving expiry on is safer (re-approve twice a year); turning it off is more convenient.
 - **Fallback over home Wi-Fi is unencrypted:** the gateway API is plain HTTP, so on the fallback path the gateway
   password and message text cross the home Wi-Fi in the clear. Leave `GATEWAY_FALLBACK_URL` unset if others share your Wi-Fi.
+
+## Companion app (OffPing Gateway)
+
+| Threat | Control |
+|---|---|
+| Someone else connects to the server as "the phone" | 256-bit token from `offping pair`, shown once; the server stores only its SHA-256 and compares in constant time; bad tokens get a bare 401 |
+| Eavesdropping or a fake server on the Wi-Fi | TLS with a self-signed certificate whose fingerprint the app pins at pairing (no certificate authority needed) |
+| Listening on every network by accident | `PHONE_LISTEN` must name a host (your home-network or Tailscale address); an empty host is refused |
+| Oversized or flooding requests | 1 MB request limit, 100 messages per batch, header and write timeouts |
+| A leaked pairing line | `offping pair` again replaces the token (and `--new-cert` the certificate); the old line stops working |
+| No open port on the phone | The app connects out to the server; the phone listens on nothing |
+| App data copied off the phone | Excluded from cloud backup and device-to-device transfer |
+
+`sudo ./offping harden` (Linux) applies the server checklist above in one go: SSH keys only, a firewall that lets in
+only your home network (SSH, LocalSend and the app's port), Tailscale shields-up when the app doesn't use
+Tailscale, owner-only file modes, and 2-week journal retention. It refuses to turn off passwords if you have no SSH key.
+

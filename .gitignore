@@ -1,12 +1,24 @@
+# Secrets and personal data: never commit
 .env
-bridge.log
-__pycache__/
-*.apk
+.env.bak
+*.p12
+*.jks
+keystore.properties
+phone-*.pem
+phone-pairing.json
+companion.json*
 conversations.json*
-.gateway-password*
+answer_cache.json*
+*.log
 .last_poll
 .last_activity
 .busy
 .stay_awake
-sleep_test.log
-answer_cache.json*
+# Builds
+dist/
+go/offping
+go/offping-*
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

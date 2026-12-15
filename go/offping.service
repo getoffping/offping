@@ -1,0 +1,16 @@
+# OffPing as a systemd user service (`offping setup` writes this for you).
+# Manual install: put the binary and .env in ~/offping, copy this file to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now offping
+[Unit]
+Description=OffPing SMS bridge
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/offping
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/offping/offping run
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
