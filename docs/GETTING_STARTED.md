@@ -20,7 +20,8 @@ About 20 minutes. Everything is free; you only use the SMS in your plan.
    chmod +x offping-*-linux-amd64 && ./offping-*-linux-amd64 setup
    ```
 
-   Choose **1) OffPing Gateway app**. Setup suggests this computer's home-network address, offers to download the
+   Choose **1) OffPing Gateway app**. Setup suggests this computer's home-network address (plus its Tailscale address,
+   if it has one, for when the phone is away), offers to download the
    AI model, writes your settings (readable only by you), starts OffPing in the background, and at the end shows a
    **pairing QR code**. Leave it on screen.
 
